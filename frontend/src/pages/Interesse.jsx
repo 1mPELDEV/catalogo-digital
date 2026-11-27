@@ -34,8 +34,8 @@ function Interesse() {
           <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Sua loja pronta para vender pelo WhatsApp.</h1>
           <p className="mt-4 max-w-lg text-sm leading-6 text-slate-600">Tenha seu catálogo digital por 12 meses, com uma página própria para apresentar produtos e receber pedidos.</p>
 
-          <div className="mt-7 flex items-end gap-2"><span className="text-5xl font-bold tracking-tight text-slate-950">R$ 200</span><span className="pb-1 text-sm text-slate-500">por 12 meses</span></div>
-          <p className="mt-1 text-sm text-slate-500">Equivale a R$ 16,67 por mês.</p>
+          <div className="mt-7 flex items-end gap-2"><span className="text-5xl font-bold tracking-tight text-slate-950">R$ 279</span><span className="pb-1 text-sm text-slate-500">por 12 meses</span></div>
+          <p className="mt-1 text-sm text-slate-500">Equivale a R$ 23,25 por mês.</p>
           <ul className="mt-7 grid gap-3 text-sm text-slate-700">
             {["Link próprio para sua loja", "Produtos, categorias e promoções", "Carrinho com pedido enviado pelo WhatsApp", "Personalização com logo, banner e cores", "Acesso ao painel de gerenciamento"].map(item => <li key={item} className="flex items-start gap-2.5"><Check size={17} className="mt-0.5 shrink-0 text-green-700" />{item}</li>)}
           </ul>

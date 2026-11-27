@@ -70,7 +70,14 @@ function Cadastro() {
       window.dispatchEvent(new Event("storage"))
       navigate("/welcome")
     } catch (err) {
-      setErro(err.response?.data?.erro || "Não foi possível criar sua loja. Tente novamente.")
+      const codigo = err.response?.data?.codigo
+      if (codigo === "CADASTRO_CONCLUIDO_SEM_SESSAO") {
+        setErro("Sua loja foi criada. Envie novamente os mesmos dados para entrar na conta.")
+      } else if (!err.response || err.response.status >= 500) {
+        setErro("A conexão foi interrompida e não foi possível confirmar o resultado. Envie novamente os mesmos dados; se o cadastro já foi concluído, você entrará na loja criada.")
+      } else {
+        setErro(err.response.data?.erro || "Não foi possível criar sua loja. Tente novamente.")
+      }
     } finally {
       setEnviando(false)
     }

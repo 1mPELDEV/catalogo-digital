@@ -47,7 +47,7 @@ router.post('/login', loginLimiter,  async (req, res) => {
         role: admin.role
       },
       process.env.JWT_SECRET,
-      { expiresIn: '1d' }
+      { expiresIn: process.env.JWT_EXPIRES_IN || '30d' }
     )
 
     res.json({

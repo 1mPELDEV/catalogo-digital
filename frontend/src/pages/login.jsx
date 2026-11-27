@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowRight, LockKeyhole, Store } from "lucide-react"
 
 const API_URL = import.meta.env.VITE_API_URL
@@ -9,7 +9,10 @@ function Login() {
   const [email, setEmail] = useState("")
   const [senha, setSenha] = useState("")
   const [enviando, setEnviando] = useState(false)
-  const [erro, setErro] = useState("")
+  const [searchParams] = useSearchParams()
+  const [erro, setErro] = useState(() => searchParams.get("sessao") === "expirada"
+    ? "Sua sessão expirou. Entre novamente para continuar."
+    : "")
   const navigate = useNavigate()
 
   useEffect(() => {

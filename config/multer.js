@@ -51,4 +51,11 @@ const upload = multer({
   fileFilter
 })
 
+const uploadEmMemoria = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter
+})
+
 module.exports = upload
+module.exports.uploadEmMemoria = uploadEmMemoria
