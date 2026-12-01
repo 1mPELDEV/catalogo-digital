@@ -12,6 +12,9 @@ const API_URL = import.meta.env.VITE_API_URL
 
 function Admin() {
   const [produtos, setProdutos] = useState([])
+  const [paginacao, setPaginacao] = useState(null)
+  const [totais, setTotais] = useState({ produtos: 0, emPromocao: 0 })
+  const [paginaAtual, setPaginaAtual] = useState(1)
   const [nome, setNome] = useState('')
   const [preco, setPreco] = useState('')
   const [imagemFile, setImagemFile] = useState(null)
@@ -39,7 +42,7 @@ function Admin() {
   const token = localStorage.getItem("token")
   const loja = useLoja()
   const linkLoja = loja?.slug ? `${window.location.origin}/${loja.slug}` : ""
-  const produtosEmPromocao = produtos.filter(produto => produto.promocao?.ativa).length
+  const produtosEmPromocao = totais.emPromocao
 
   useEffect(() => { if (!token) navigate("/") }, [navigate, token])
 
@@ -52,11 +55,17 @@ function Admin() {
     return () => cancelAnimationFrame(frame)
   }, [mostrarForm])
 
-  const buscarProdutos = useCallback(async () => {
+  const buscarProdutos = useCallback(async (pagina = 1) => {
     try {
       setLoading(true)
-      const res = await axios.get(`${API_URL}/produtos`, { headers: { Authorization: `Bearer ${token}` } })
-      setProdutos(res.data)
+      const res = await axios.get(`${API_URL}/produtos`, {
+        params: { page: pagina, limit: 50 },
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setProdutos(res.data.produtos)
+      setPaginacao(res.data.paginacao)
+      setTotais(res.data.totais)
+      setPaginaAtual(res.data.paginacao.pagina)
       return res.data
     } catch { toast.error("Erro ao buscar produtos") }
     finally { setLoading(false) }
@@ -96,7 +105,7 @@ function Admin() {
   useEffect(() => {
     const carregar = async () => {
       const dados = await buscarProdutos()
-      if (dados) toast.info(`👋 Bem vindo(a)! Você tem ${dados.length} produtos cadastrados.`, { autoClose: 4000 })
+      if (dados) toast.info(`👋 Bem vindo(a)! Você tem ${dados.totais.produtos} produtos cadastrados.`, { autoClose: 4000 })
       await buscarCategorias()
     }
     carregar()
@@ -128,7 +137,7 @@ function Admin() {
     if (!categoria) return toast.warning("Selecione uma categoria!")
     axios.post(`${API_URL}/produtos`, buildFormData(), {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-    }).then(() => { limparForm(); toast.success("Produto criado!"); buscarProdutos() })
+    }).then(async () => { limparForm(); toast.success("Produto criado!"); await buscarProdutos(Math.ceil((totais.produtos + 1) / 50) || 1) })
       .catch(() => toast.error("Erro ao criar produto"))
   }
 
@@ -137,7 +146,7 @@ function Admin() {
     if (!preco || preco <= 0) return toast.warning("O preço deve ser maior que 0!")
     axios.put(`${API_URL}/produtos/${id}`, buildFormData(), {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-    }).then(() => { limparForm(); toast.success("Produto atualizado!"); buscarProdutos() })
+    }).then(() => { limparForm(); toast.success("Produto atualizado!"); buscarProdutos(paginaAtual) })
       .catch(() => toast.error("Erro ao atualizar produto"))
   }
 
@@ -148,7 +157,8 @@ function Admin() {
       toast.success("Produto deletado!")
       setMostrarConfirmacao(false)
       setProdutoSelecionado(null)
-      buscarProdutos()
+      const paginaAposExclusao = produtos.length === 1 && paginaAtual > 1 ? paginaAtual - 1 : paginaAtual
+      await buscarProdutos(paginaAposExclusao)
     } catch { toast.error("Erro ao deletar produto") }
   }
 
@@ -264,7 +274,7 @@ function Admin() {
           {/* INDICADORES DO CATÁLOGO */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14, marginBottom: 20 }}>
             {[
-              { titulo: "Produtos cadastrados", valor: produtos.length, Icone: Package, nota: produtos.length ? "No seu catálogo" : "Adicione o primeiro produto" },
+              { titulo: "Produtos cadastrados", valor: totais.produtos, Icone: Package, nota: totais.produtos ? "No seu catálogo" : "Adicione o primeiro produto" },
               { titulo: "Categorias", valor: categorias.length, Icone: Boxes, nota: "Organização da vitrine" },
               { titulo: "Em promoção", valor: produtosEmPromocao, Icone: BadgePercent, nota: "Ofertas ativas" },
             ].map(stat => (
@@ -289,7 +299,7 @@ function Admin() {
           </div>
 
           <div id="produtos" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
-            <div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 650, color: "#10261b" }}>Seus produtos</h2><p style={{ margin: "5px 0 0", fontSize: 13, color: "#64748b" }}>{produtos.length} produto{produtos.length !== 1 ? "s" : ""} no catálogo</p></div>
+            <div><h2 style={{ margin: 0, fontSize: 20, fontWeight: 650, color: "#10261b" }}>Seus produtos</h2><p style={{ margin: "5px 0 0", fontSize: 13, color: "#64748b" }}>{totais.produtos} produto{totais.produtos !== 1 ? "s" : ""} no catálogo</p></div>
             {categorias.length > 0 && <span style={{ borderRadius: 999, background: "#fff", border: "1px solid #e5ece7", padding: "6px 11px", color: "#64748b", fontSize: 12 }}>{categorias.length} categoria{categorias.length !== 1 ? "s" : ""}</span>}
           </div>
 
@@ -421,7 +431,7 @@ function Admin() {
           {/* LISTA */}
           {loading && <div style={{ textAlign: "center", padding: 48, color: "#888", fontSize: 14 }}>Carregando produtos...</div>}
 
-          {!loading && produtos.length === 0 && (
+          {!loading && totais.produtos === 0 && (
             <div style={{ textAlign: "center", padding: 64, color: "#aaa" }}>
               <Package size={40} style={{ marginBottom: 12, opacity: 0.4 }} />
               <p style={{ fontSize: 15 }}>Nenhum produto cadastrado ainda.</p>
@@ -469,6 +479,17 @@ function Admin() {
               </div>
             ))}
           </div>
+          {!loading && paginacao && (
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 16, padding: "24px 0" }}>
+              <button className="btn-outline" type="button" disabled={!paginacao.temAnterior} onClick={() => buscarProdutos(paginaAtual - 1)}>
+                Anterior
+              </button>
+              <span style={{ color: "#64748b", fontSize: 14 }}>Página {paginacao.totalPaginas === 0 ? 0 : paginaAtual} de {paginacao.totalPaginas}</span>
+              <button className="btn-outline" type="button" disabled={!paginacao.temProxima} onClick={() => buscarProdutos(paginaAtual + 1)}>
+                Próxima
+              </button>
+            </div>
+          )}
           </>}
           </main>
         </div>

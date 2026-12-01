@@ -1,6 +1,6 @@
 import axios from "axios"
 import { Link } from "react-router-dom"
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { toast, ToastContainer } from "react-toastify"
 import "react-toastify/dist/ReactToastify.css"
 import formatarPreco from "../../utils/formatarpreco"
@@ -26,7 +26,13 @@ function ProdutosGrid({ slug, loja }) {
   const [categoriaSelecionada, setCategoriaSelecionada] = useState("")
   const [produtoDetalhe, setProdutoDetalhe] = useState(null)
   const [carregando, setCarregando] = useState(true)
+  const [carregandoMais, setCarregandoMais] = useState(false)
+  const [erroMais, setErroMais] = useState("")
+  const [paginacao, setPaginacao] = useState(null)
+  const [buscaDebounced, setBuscaDebounced] = useState(busca)
   const [erro, setErro] = useState("")
+  const requisicaoRef = useRef(0)
+  const carregamentoMaisRef = useRef(false)
 
   const paleta = useMemo(
     () => gerarPaleta(loja?.tema?.corPrimaria),
@@ -34,18 +40,60 @@ function ProdutosGrid({ slug, loja }) {
   )
 
   const list = useCallback(async () => {
+    const requisicao = ++requisicaoRef.current
     try {
       setCarregando(true)
       setErro("")
-      const res = await axios.get(`${API_URL}/produtos/${slug}`)
-      setProdutos(res.data)
+      setProdutos([])
+      setPaginacao(null)
+      setErroMais("")
+      const params = { page: 1, limit: 24 }
+      if (buscaDebounced.trim()) params.busca = buscaDebounced.trim()
+      if (categoriaSelecionada) params.categoria = categoriaSelecionada
+      const res = await axios.get(`${API_URL}/produtos/${slug}`, { params })
+      if (requisicao !== requisicaoRef.current) return
+      setProdutos(res.data.produtos)
+      setPaginacao(res.data.paginacao)
     } catch (err) {
+      if (requisicao !== requisicaoRef.current) return
       console.error("Erro ao carregar produtos:", err)
       setErro("Não foi possível carregar os produtos. Verifique sua conexão e tente novamente.")
     } finally {
-      setCarregando(false)
+      if (requisicao === requisicaoRef.current) setCarregando(false)
     }
-  }, [slug])
+  }, [slug, buscaDebounced, categoriaSelecionada])
+
+  const carregarMais = async () => {
+    if (!paginacao?.temProxima || carregamentoMaisRef.current) return
+    carregamentoMaisRef.current = true
+    const requisicao = requisicaoRef.current
+    setCarregandoMais(true)
+    setErroMais("")
+    try {
+      const params = { page: paginacao.pagina + 1, limit: 24 }
+      if (buscaDebounced.trim()) params.busca = buscaDebounced.trim()
+      if (categoriaSelecionada) params.categoria = categoriaSelecionada
+      const res = await axios.get(`${API_URL}/produtos/${slug}`, { params })
+      if (requisicao !== requisicaoRef.current) return
+      setProdutos(prev => {
+        const ids = new Set(prev.map(produto => produto._id))
+        const novosProdutos = res.data.produtos.filter(produto => {
+          if (ids.has(produto._id)) return false
+          ids.add(produto._id)
+          return true
+        })
+        return [...prev, ...novosProdutos]
+      })
+      setPaginacao(res.data.paginacao)
+    } catch (err) {
+      if (requisicao !== requisicaoRef.current) return
+      console.error("Erro ao carregar mais produtos:", err)
+      setErroMais("Falha ao carregar mais produtos. Tente novamente.")
+    } finally {
+      carregamentoMaisRef.current = false
+      setCarregandoMais(false)
+    }
+  }
 
   const buscarCategorias = useCallback(async () => {
     try {
@@ -57,7 +105,6 @@ function ProdutosGrid({ slug, loja }) {
   }, [slug])
 
   useEffect(() => {
-    list()
     buscarCategorias()
     let pedidoSalvo = []
     try {
@@ -67,7 +114,25 @@ function ProdutosGrid({ slug, loja }) {
       localStorage.removeItem(chaveLocalStorage)
     }
     setLista(pedidoSalvo)
-  }, [slug, list, buscarCategorias, chaveLocalStorage])
+  }, [slug, buscarCategorias, chaveLocalStorage])
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setBuscaDebounced(busca), 300)
+    return () => clearTimeout(timeout)
+  }, [busca])
+
+  useEffect(() => {
+    list()
+    return () => { requisicaoRef.current += 1 }
+  }, [list])
+
+  useEffect(() => {
+    setProdutos([])
+    setPaginacao(null)
+    setCarregando(true)
+    setErro("")
+    if (busca !== buscaDebounced) requisicaoRef.current += 1
+  }, [busca, buscaDebounced, categoriaSelecionada])
 
   const addItem = (produto) => {
     const produtoComPreco = { ...produto, precoFinal: calcularPrecoFinal(produto) }
@@ -104,13 +169,7 @@ function ProdutosGrid({ slug, loja }) {
     window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`, "_blank")
   }
 
-  const produtosFiltrados = produtos
-    .filter(p => p.nome.toLowerCase().includes(busca.toLowerCase()))
-    .filter(p => categoriaSelecionada ? p.categoria === categoriaSelecionada : true)
-
-  const produtosOrdenados = [...produtosFiltrados].sort((a, b) => {
-    return (b.promocao?.ativa ? 1 : 0) - (a.promocao?.ativa ? 1 : 0)
-  })
+  const produtosOrdenados = produtos
 
   const total = lista.reduce((acc, item) => acc + (item.precoFinal ?? item.preco), 0)
 
@@ -326,6 +385,14 @@ function ProdutosGrid({ slug, loja }) {
               )
             })}
           </div>
+          {!carregando && !erro && paginacao?.temProxima && (
+            <div style={{ textAlign: "center", padding: "28px 0 8px" }}>
+              {erroMais && <p role="alert" style={{ color: "#b91c1c", fontSize: 14, marginBottom: 10 }}>{erroMais}</p>}
+              <button type="button" onClick={carregarMais} disabled={carregandoMais} className="rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-wait disabled:opacity-60">
+                {carregandoMais ? "Carregando..." : erroMais ? "Tentar novamente" : "Carregar mais"}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Barra fixa do carrinho */}

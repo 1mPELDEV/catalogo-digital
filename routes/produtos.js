@@ -3,12 +3,95 @@ const router = express.Router()
 
 const Produto = require('../models/Produto')
 const Loja = require("../models/Loja")
+const mongoose = require("mongoose")
 
 const { verificaToken } =
 require('../middlewares/authMiddleware')
 
 const { uploadImagem } = require("../middlewares/multerMiddleware")
 
+const LIMITE_MAXIMO_PAGINACAO = 100
+
+function parseInteiroPositivo(valor, nome) {
+  if (typeof valor !== "string" || !/^\d+$/.test(valor)) {
+    return { erro: `O parâmetro ${nome} deve ser um inteiro positivo` }
+  }
+
+  const numero = Number(valor)
+  if (!Number.isSafeInteger(numero) || numero <= 0) {
+    return { erro: `O parâmetro ${nome} deve ser um inteiro positivo` }
+  }
+
+  return { valor: numero }
+}
+
+function obterPaginacao(query, limitePadrao) {
+  const solicitouPaginacao = query.page !== undefined || query.limit !== undefined
+  if (!solicitouPaginacao) return { solicitouPaginacao: false }
+
+  const pagina = query.page === undefined
+    ? { valor: 1 }
+    : parseInteiroPositivo(query.page, "page")
+  if (pagina.erro) return pagina
+
+  const limite = query.limit === undefined
+    ? { valor: limitePadrao }
+    : parseInteiroPositivo(query.limit, "limit")
+  if (limite.erro) return limite
+
+  const limiteAplicado = Math.min(limite.valor, LIMITE_MAXIMO_PAGINACAO)
+  const pular = (pagina.valor - 1) * limiteAplicado
+  if (!Number.isSafeInteger(pular)) {
+    return { erro: "O parâmetro page está fora do intervalo permitido" }
+  }
+
+  return {
+    solicitouPaginacao: true,
+    pagina: pagina.valor,
+    limite: limiteAplicado,
+    pular
+  }
+}
+
+function escaparRegex(valor) {
+  return valor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function obterFiltrosPublicos(query, lojaId) {
+  const filtro = { lojaId }
+
+  if (query.busca !== undefined) {
+    if (typeof query.busca !== "string") {
+      return { erro: "O parâmetro busca deve ser um texto" }
+    }
+    const busca = query.busca.trim()
+    if (busca) filtro.nome = new RegExp(escaparRegex(busca), "i")
+  }
+
+  if (query.categoria !== undefined) {
+    if (typeof query.categoria !== "string") {
+      return { erro: "O parâmetro categoria deve ser um texto" }
+    }
+    const categoria = query.categoria.trim()
+    if (categoria) filtro.categoria = categoria
+  }
+
+  return { filtro }
+}
+
+function criarMetadadosPaginacao(pagina, limite, total) {
+  const totalPaginas = Math.ceil(total / limite)
+  return {
+    pagina,
+    limite,
+    total,
+    totalPaginas,
+    temProxima: pagina < totalPaginas,
+    temAnterior: pagina > 1
+  }
+}
+
+const ordenacaoCatalogo = { "promocao.ativa": -1, _id: 1 }
 
 
 // CREATE
@@ -65,11 +148,33 @@ router.get('/:slug', async (req, res) => {
       })
     }
 
-    const produtos = await Produto.find({
-      lojaId: loja._id
-    }).select("-lojaId -__v")
+    const paginacao = obterPaginacao(req.query, 24)
+    if (paginacao.erro) {
+      return res.status(400).json({ erro: paginacao.erro })
+    }
 
-    res.json(produtos)
+    const filtros = obterFiltrosPublicos(req.query, loja._id)
+    if (filtros.erro) {
+      return res.status(400).json({ erro: filtros.erro })
+    }
+
+    let consulta = Produto.find(filtros.filtro)
+      .select("-lojaId -__v")
+      .sort(ordenacaoCatalogo)
+
+    if (!paginacao.solicitouPaginacao) {
+      return res.json(await consulta)
+    }
+
+    const [produtos, total] = await Promise.all([
+      consulta.skip(paginacao.pular).limit(paginacao.limite),
+      Produto.countDocuments(filtros.filtro)
+    ])
+
+    res.json({
+      produtos,
+      paginacao: criarMetadadosPaginacao(paginacao.pagina, paginacao.limite, total)
+    })
 
   } catch (err) {
 
@@ -89,11 +194,37 @@ router.get('/', verificaToken, async (req, res) => {
 
   try {
 
-    const produtos = await Produto.find({
-      lojaId: req.admin.lojaId
-    })
+    if (!mongoose.isObjectIdOrHexString(req.admin?.lojaId)) {
+      return res.status(403).json({ erro: "Acesso negado: loja inválida para este administrador" })
+    }
 
-    res.json(produtos)
+    const filtro = { lojaId: req.admin.lojaId }
+    const paginacao = obterPaginacao(req.query, 50)
+    if (paginacao.erro) {
+      return res.status(400).json({ erro: paginacao.erro })
+    }
+
+    let consulta = Produto.find(filtro).sort({ _id: 1 })
+
+    if (!paginacao.solicitouPaginacao) {
+      return res.json(await consulta)
+    }
+
+    consulta = consulta.skip(paginacao.pular).limit(paginacao.limite)
+    const [produtos, total, totalEmPromocao] = await Promise.all([
+      consulta,
+      Produto.countDocuments(filtro),
+      Produto.countDocuments({ ...filtro, "promocao.ativa": true })
+    ])
+
+    res.json({
+      produtos,
+      paginacao: criarMetadadosPaginacao(paginacao.pagina, paginacao.limite, total),
+      totais: {
+        produtos: total,
+        emPromocao: totalEmPromocao
+      }
+    })
 
   } catch (err) {
 
