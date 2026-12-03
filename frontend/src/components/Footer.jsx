@@ -53,8 +53,9 @@ function Footer() {
   }
 
   return (
+    //background: paleta.primaria,
     <footer style={{
-      background: paleta.primaria,
+      background: "red",
       borderTop: `1px solid ${paleta.borda}`,
       fontFamily: "'Inter', -apple-system, sans-serif",
       padding: "32px 24px"
