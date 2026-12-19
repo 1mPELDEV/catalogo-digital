@@ -58,9 +58,13 @@ function EditarLoja({ loja, token, linkLoja }) {
     try {
       setSalvando(true)
       setMensagem("")
-      await axios.put(`${API_URL}/loja`, dados, {
+      const { data } = await axios.put(`${API_URL}/loja`, dados, {
         headers: { Authorization: `Bearer ${token}` }
       })
+      if (data.token) {
+        localStorage.setItem("token", data.token)
+        window.dispatchEvent(new Event("storage"))
+      }
       window.dispatchEvent(new Event("store:updated"))
       setLogo(null)
       setBanner(null)

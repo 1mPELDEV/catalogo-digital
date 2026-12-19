@@ -24,6 +24,14 @@ const AdminSchema = new mongoose.Schema({
     default: "lojista"
   },
 
+  authVersion: {
+    type: Number,
+    required: true,
+    default: 0,
+    min: 0,
+    validate: Number.isSafeInteger
+  },
+
   lojaId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Loja",

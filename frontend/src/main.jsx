@@ -8,7 +8,8 @@ axios.interceptors.response.use(
   response => response,
   error => {
     const requisicaoAutenticada = Boolean(error.config?.headers?.Authorization)
-    if (error.response?.status === 401 && requisicaoAutenticada) {
+    const requisicaoLogout = error.config?.url?.includes('/admin/logout')
+    if (error.response?.status === 401 && requisicaoAutenticada && !requisicaoLogout) {
       localStorage.removeItem('token')
       localStorage.removeItem('role')
       localStorage.removeItem('slugLoja')

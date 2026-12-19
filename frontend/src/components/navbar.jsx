@@ -3,6 +3,9 @@ import { useState, useEffect, useMemo, useRef } from "react"
 import { useLoja } from "../hooks/useLoja"
 import { gerarPaleta } from "../utils/paleta"
 import { ShoppingCart, Store, LogOut, LayoutGrid, Menu, X, Shield } from "lucide-react"
+import axios from "axios"
+
+const API_URL = import.meta.env.VITE_API_URL
 
 function contarItensCarrinho(slug) {
   try {
@@ -68,12 +71,27 @@ function Navbar() {
     }
   }, [menuAberto])
 
-  const sair = () => {
+  const sair = async () => {
+    let revogacaoFalhou = false
+    const token = localStorage.getItem("token")
+    if (token) {
+      try {
+        await axios.post(`${API_URL}/admin/logout`, {}, {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 5000
+        })
+      } catch (error) {
+        revogacaoFalhou = error.response?.status !== 401
+      }
+    }
+
     localStorage.removeItem("token")
+    localStorage.removeItem("role")
     localStorage.removeItem("slugLoja")
     setLogado(false)
     setMenuAberto(false)
-    navigate("/login")
+    window.dispatchEvent(new Event("storage"))
+    navigate(revogacaoFalhou ? "/login?sessao=logout-pendente" : "/login")
   }
 
   const alternarMenu = () => {

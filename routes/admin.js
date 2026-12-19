@@ -1,12 +1,13 @@
 const express = require('express')
 const router = express.Router()
-const jwt = require("jsonwebtoken")
 const bcrypt = require("bcrypt")
 
 const Admin = require('../models/Admin')
 const Loja = require("../models/Loja")
 
 const loginLimiter = require("../middlewares/ratelimitMiddleware")
+const { verificaToken } = require("../middlewares/authMiddleware")
+const { emitirToken } = require("../utils/emitirToken")
 
 router.post('/login', loginLimiter,  async (req, res) => {
 
@@ -40,15 +41,7 @@ router.post('/login', loginLimiter,  async (req, res) => {
       loja = await Loja.findById(admin.lojaId)
     }
 
-    const token = jwt.sign(
-      {
-        id: admin._id,
-        lojaId: admin.lojaId,
-        role: admin.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '30d' }
-    )
+    const token = emitirToken(admin)
 
     res.json({
       token,
@@ -63,6 +56,19 @@ router.post('/login', loginLimiter,  async (req, res) => {
     res.status(500).json({
       erro: "Erro no servidor"
     })
+  }
+})
+
+router.post("/logout", verificaToken, async (req, res) => {
+  try {
+    await Admin.updateOne(
+      { _id: req.admin.id, authVersion: req.admin.authVersion },
+      { $inc: { authVersion: 1 } }
+    )
+    return res.status(204).end()
+  } catch (err) {
+    console.error("Erro ao revogar sessões do administrador:", err)
+    return res.status(503).json({ erro: "Não foi possível confirmar o encerramento das sessões" })
   }
 })
 

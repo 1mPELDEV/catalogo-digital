@@ -5,6 +5,8 @@ const Admin = require('../models/Admin')
 const bcrypt = require('bcrypt')
 const { verificaToken } = require('../middlewares/authMiddleware')
 const upload = require('../config/multer')
+const { emitirToken } = require('../utils/emitirToken')
+const { incrementarAuthVersion } = require('../utils/authVersion')
 
 // GET privado — admin logado vendo sua própria loja
 router.get("/", verificaToken, async (req, res) => {
@@ -17,19 +19,13 @@ router.get("/", verificaToken, async (req, res) => {
     let loja = await Loja.findOne({ adminId })
 
     // Compatibilidade com lojas antigas que têm o vínculo apenas em Admin.lojaId.
-    if (!loja) {
-      const admin = await Admin.findById(adminId).select("lojaId")
-      if (admin?.lojaId) {
-        loja = await Loja.findById(admin.lojaId)
-      }
-    }
+    if (!loja && req.admin.lojaId) loja = await Loja.findById(req.admin.lojaId)
 
     if (!loja) {
       return res.status(404).json({ erro: "Loja não encontrada para este administrador" })
     }
 
-    const admin = await Admin.findById(adminId).select("email")
-    res.json({ ...loja.toObject(), email: admin?.email || "" })
+    res.json({ ...loja.toObject(), email: req.admin.email || "" })
   } catch (err) {
     res.status(500).json({ erro: "Erro ao buscar loja" })
   }
@@ -65,7 +61,8 @@ router.put("/", verificaToken, upload.fields([{ name: "logo", maxCount: 1 }, { n
       dadosPermitidos.nome = req.body.nome.trim()
     }
 
-    let adminAtualizado = null
+    let adminAtualizado = false
+    let senhaAlterada = false
     const admin = await Admin.findById(req.admin.id)
     if (!admin) return res.status(404).json({ erro: "Administrador não encontrado" })
 
@@ -91,6 +88,7 @@ router.put("/", verificaToken, upload.fields([{ name: "logo", maxCount: 1 }, { n
       }
       admin.senha = await bcrypt.hash(novaSenha, 10)
       adminAtualizado = true
+      senhaAlterada = true
     }
 
     if (req.files?.logo?.[0]?.path) {
@@ -134,12 +132,7 @@ router.put("/", verificaToken, upload.fields([{ name: "logo", maxCount: 1 }, { n
     }
 
     let lojaAtual = await Loja.findOne({ adminId: req.admin.id }).select("_id")
-    if (!lojaAtual) {
-      const admin = await Admin.findById(req.admin.id).select("lojaId")
-      if (admin?.lojaId) {
-        lojaAtual = { _id: admin.lojaId }
-      }
-    }
+    if (!lojaAtual && req.admin.lojaId) lojaAtual = { _id: req.admin.lojaId }
 
     if (!lojaAtual) {
       return res.status(404).json({ erro: "Loja não encontrada" })
@@ -160,8 +153,16 @@ router.put("/", verificaToken, upload.fields([{ name: "logo", maxCount: 1 }, { n
       })
     }
 
-    if (adminAtualizado) await admin.save()
-    res.json({ ...loja.toObject(), email: admin.email })
+    if (adminAtualizado) {
+      if (senhaAlterada) {
+        incrementarAuthVersion(admin)
+      }
+      await admin.save()
+    }
+
+    const resposta = { ...loja.toObject(), email: admin.email }
+    if (senhaAlterada) resposta.token = emitirToken(admin)
+    res.json(resposta)
 
   } catch (err) {
     console.error(err)

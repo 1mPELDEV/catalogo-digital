@@ -1,7 +1,6 @@
 const express = require("express")
 const router = express.Router()
 const bcrypt = require("bcrypt")
-const jwt = require("jsonwebtoken")
 const mongoose = require("mongoose")
 const cloudinary = require("cloudinary").v2
 
@@ -11,6 +10,7 @@ const Interesse = require("../models/Interesse")
 const { authFormLimiter } = require("../middlewares/ratelimitMiddleware")
 
 const { uploadEmMemoria } = require("../config/multer")
+const { emitirToken: emitirJwt } = require("../utils/emitirToken")
 
 console.log("auth.js: Auth router carregado ")
 
@@ -67,11 +67,12 @@ async function removerImagensCloudinary(publicIds) {
 }
 
 function emitirToken(admin, loja) {
-  return jwt.sign(
-    { id: admin._id, lojaId: loja._id, role: admin.role },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "30d" }
-  )
+  return emitirJwt({
+    _id: admin._id,
+    lojaId: loja?._id || admin.lojaId,
+    role: admin.role,
+    authVersion: admin.authVersion
+  })
 }
 
 async function recuperarCadastroConcluido(interesse, email, senha) {

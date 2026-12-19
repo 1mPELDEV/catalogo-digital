@@ -50,9 +50,9 @@ function Interesse() {
               <label htmlFor="email-interesse" className="text-sm font-medium text-slate-200">Seu melhor e-mail</label>
               <input id="email-interesse" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" className="w-full rounded-xl border border-white/15 bg-white px-4 py-3 text-sm text-slate-950 outline-none focus:ring-2 focus:ring-green-400" />
               {erro && <p role="alert" className="text-sm text-red-300">{erro}</p>}
-              <button type="submit" disabled={enviando} className="mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-green-400 px-5 py-3.5 text-sm font-bold text-green-950 transition hover:bg-green-300 disabled:opacity-60">{enviando ? "Enviando..." : "Quero saber como pagar"} {!enviando && <ArrowRight size={17} />}</button>
+              <button type="submit" disabled={enviando} className="mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-green-400 px-5 py-3.5 text-sm font-bold text-green-950 transition hover:bg-green-300 disabled:opacity-60">{enviando ? "Enviando..." : "Solicitar criação de conta "} {!enviando && <ArrowRight size={17} />}</button>
             </form>
-            <p className="mt-5 text-xs leading-5 text-slate-400">Após a confirmação manual, o cadastro será liberado para este e-mail. O plano começa a contar quando a conta for criada.</p>
+            <p className="mt-5 text-xs leading-5 text-slate-400">Após a confirmação da nossa equipe, o cadastro será liberado para este e-mail. O plano começa a contar quando a conta for criada.</p>
           </>}
         </section>
       </div>

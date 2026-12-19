@@ -38,6 +38,8 @@ function Admin() {
   const fileInputRef = useRef(null)
   const formularioProdutoRef = useRef(null)
   const nomeProdutoRef = useRef(null)
+  const requisicaoProdutosRef = useRef(0)
+  const [avisoListagem, setAvisoListagem] = useState("")
   const navigate = useNavigate()
   const token = localStorage.getItem("token")
   const loja = useLoja()
@@ -55,20 +57,30 @@ function Admin() {
     return () => cancelAnimationFrame(frame)
   }, [mostrarForm])
 
-  const buscarProdutos = useCallback(async (pagina = 1) => {
+  const buscarProdutos = useCallback(async (pagina = 1, operacaoConcluida = "") => {
+    const requisicao = ++requisicaoProdutosRef.current
     try {
       setLoading(true)
       const res = await axios.get(`${API_URL}/produtos`, {
         params: { page: pagina, limit: 50 },
         headers: { Authorization: `Bearer ${token}` }
       })
+      if (requisicao !== requisicaoProdutosRef.current) return null
       setProdutos(res.data.produtos)
       setPaginacao(res.data.paginacao)
       setTotais(res.data.totais)
       setPaginaAtual(res.data.paginacao.pagina)
+      setAvisoListagem("")
       return res.data
-    } catch { toast.error("Erro ao buscar produtos") }
-    finally { setLoading(false) }
+    } catch {
+      if (requisicao !== requisicaoProdutosRef.current) return null
+      setAvisoListagem(operacaoConcluida
+        ? `${operacaoConcluida}, mas a listagem não pôde ser atualizada. Os dados exibidos podem estar desatualizados.`
+        : "Não foi possível atualizar a listagem. Os dados exibidos podem estar desatualizados.")
+      return false
+    } finally {
+      if (requisicao === requisicaoProdutosRef.current) setLoading(false)
+    }
   }, [token])
 
   const buscarCategorias = useCallback(async () => {
@@ -137,7 +149,11 @@ function Admin() {
     if (!categoria) return toast.warning("Selecione uma categoria!")
     axios.post(`${API_URL}/produtos`, buildFormData(), {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-    }).then(async () => { limparForm(); toast.success("Produto criado!"); await buscarProdutos(Math.ceil((totais.produtos + 1) / 50) || 1) })
+    }).then(async () => {
+      limparForm()
+      const dados = await buscarProdutos(Math.ceil((totais.produtos + 1) / 50) || 1, "Produto criado")
+      if (dados !== false) toast.success("Produto criado!")
+    })
       .catch(() => toast.error("Erro ao criar produto"))
   }
 
@@ -146,7 +162,11 @@ function Admin() {
     if (!preco || preco <= 0) return toast.warning("O preço deve ser maior que 0!")
     axios.put(`${API_URL}/produtos/${id}`, buildFormData(), {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" }
-    }).then(() => { limparForm(); toast.success("Produto atualizado!"); buscarProdutos(paginaAtual) })
+    }).then(async () => {
+      limparForm()
+      const dados = await buscarProdutos(paginaAtual, "Produto atualizado")
+      if (dados !== false) toast.success("Produto atualizado!")
+    })
       .catch(() => toast.error("Erro ao atualizar produto"))
   }
 
@@ -154,11 +174,11 @@ function Admin() {
     if (!produtoSelecionado) return
     try {
       await axios.delete(`${API_URL}/produtos/${produtoSelecionado._id}`, { headers: { Authorization: `Bearer ${token}` } })
-      toast.success("Produto deletado!")
       setMostrarConfirmacao(false)
       setProdutoSelecionado(null)
       const paginaAposExclusao = produtos.length === 1 && paginaAtual > 1 ? paginaAtual - 1 : paginaAtual
-      await buscarProdutos(paginaAposExclusao)
+      const dados = await buscarProdutos(paginaAposExclusao, "Produto excluído")
+      if (dados !== false) toast.success("Produto deletado!")
     } catch { toast.error("Erro ao deletar produto") }
   }
 
@@ -429,6 +449,14 @@ function Admin() {
           )}
 
           {/* LISTA */}
+          {avisoListagem && (
+            <div role="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", border: "1px solid #fed7aa", background: "#fff7ed", color: "#9a3412", borderRadius: 12, padding: "12px 16px", marginBottom: 16, fontSize: 14 }}>
+              <span>{avisoListagem}</span>
+              <button className="btn-outline" type="button" disabled={loading} onClick={() => buscarProdutos(paginaAtual)}>
+                {loading ? "Atualizando..." : "Tentar atualizar"}
+              </button>
+            </div>
+          )}
           {loading && <div style={{ textAlign: "center", padding: 48, color: "#888", fontSize: 14 }}>Carregando produtos...</div>}
 
           {!loading && totais.produtos === 0 && (

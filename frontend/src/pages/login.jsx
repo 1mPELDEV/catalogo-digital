@@ -10,9 +10,15 @@ function Login() {
   const [senha, setSenha] = useState("")
   const [enviando, setEnviando] = useState(false)
   const [searchParams] = useSearchParams()
-  const [erro, setErro] = useState(() => searchParams.get("sessao") === "expirada"
-    ? "Sua sessão expirou. Entre novamente para continuar."
-    : "")
+  const [erro, setErro] = useState(() => {
+    if (searchParams.get("sessao") === "expirada") {
+      return "Sua sessão expirou ou foi encerrada. Entre novamente para continuar."
+    }
+    if (searchParams.get("sessao") === "logout-pendente") {
+      return "Você saiu deste navegador, mas não foi possível confirmar o encerramento das sessões no servidor. Entre novamente quando quiser acessar sua conta."
+    }
+    return ""
+  })
   const navigate = useNavigate()
 
   useEffect(() => {
