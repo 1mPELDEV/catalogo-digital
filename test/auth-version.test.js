@@ -8,7 +8,7 @@ const Loja = require("../models/Loja")
 const { verificaToken } = require("../middlewares/authMiddleware")
 const { emitirToken } = require("../utils/emitirToken")
 const { incrementarAuthVersion } = require("../utils/authVersion")
-const { migrateAuthVersion } = require("../scripts/migrate-auth-version")
+const { migrateAuthVersion, validarAlvoMigracao } = require("../scripts/migrate-auth-version")
 const adminRoutes = require("../routes/admin")
 const lojaRoutes = require("../routes/loja")
 
@@ -242,4 +242,36 @@ test("migração define zero apenas onde authVersion está ausente e é idempote
   assert.deepEqual(primeiro, { modificados: 1, pendentes: 0 })
   assert.deepEqual(segundo, { modificados: 0, pendentes: 0 })
   assert.equal(documentos[1].authVersion, 4)
+})
+
+test("migração aceita confirmação explícita para cada banco autorizado", () => {
+  assert.equal(
+    validarAlvoMigracao(["--confirm", "catalogo_developer"], "mongodb://usuario:senha@localhost:27017/catalogo_developer"),
+    "catalogo_developer"
+  )
+  assert.equal(
+    validarAlvoMigracao(["--confirm", "db-catalogo"], "mongodb://usuario:senha@localhost:27017/db-catalogo"),
+    "db-catalogo"
+  )
+})
+
+test("migração cancela banco confirmado divergente da MONGODB_URI", () => {
+  assert.throws(
+    () => validarAlvoMigracao(["--confirm", "catalogo_developer"], "mongodb://localhost:27017/db-catalogo"),
+    /não corresponde/
+  )
+})
+
+test("migração cancela nome de banco não autorizado", () => {
+  assert.throws(
+    () => validarAlvoMigracao(["--confirm", "outro-banco"], "mongodb://localhost:27017/outro-banco"),
+    /não autorizado/
+  )
+})
+
+test("migração exige --confirm e exatamente um nome de banco", () => {
+  const uri = "mongodb://localhost:27017/catalogo_developer"
+  assert.throws(() => validarAlvoMigracao(["catalogo_developer"], uri), /exatamente --confirm/)
+  assert.throws(() => validarAlvoMigracao(["--confirm"], uri), /exatamente --confirm/)
+  assert.throws(() => validarAlvoMigracao(["--confirm", "catalogo_developer", "extra"], uri), /exatamente --confirm/)
 })
